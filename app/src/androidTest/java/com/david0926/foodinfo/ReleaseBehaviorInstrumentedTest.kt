@@ -4,6 +4,10 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -11,13 +15,18 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.viewpager2.widget.ViewPager2
+import com.airbnb.lottie.LottieAnimationView
 import com.david0926.foodinfo.data.model.Food
 import com.david0926.foodinfo.ui.food.FoodActivity
 import com.david0926.foodinfo.ui.main.MainActivity
+import com.david0926.foodinfo.ui.common.clearFailedLottie
 import com.david0926.foodinfo.ui.onboard.OnboardActivity
 import com.david0926.foodinfo.util.DataStoreUtil
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -107,6 +116,75 @@ class ReleaseBehaviorInstrumentedTest {
             insets,
             Insets.of(6, 10, 14, 18),
         )
+    }
+
+    @Test
+    fun onboardActivity_preservesLastPageAndControlsAcrossRotation() {
+        // Given the user has advanced to the final onboarding page
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val scenario = ActivityScenario.launch(OnboardActivity::class.java)
+
+        try {
+            scenario.onActivity { activity ->
+                activity.findViewById<ViewPager2>(R.id.vp_onboard)
+                    .setCurrentItem(2, false)
+            }
+            instrumentation.waitForIdleSync()
+
+            // When Android recreates the activity for a real orientation change
+            scenario.onActivity { activity ->
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
+            instrumentation.waitForIdleSync()
+
+            // Then the pager and page-dependent controls remain synchronized
+            scenario.onActivity { activity ->
+                assertEquals(
+                    Configuration.ORIENTATION_LANDSCAPE,
+                    activity.resources.configuration.orientation,
+                )
+                assertEquals(
+                    2,
+                    activity.findViewById<ViewPager2>(R.id.vp_onboard).currentItem,
+                )
+                assertEquals(
+                    View.INVISIBLE,
+                    activity.findViewById<View>(R.id.bt_onboard_skip).visibility,
+                )
+                assertEquals(
+                    View.VISIBLE,
+                    activity.findViewById<View>(R.id.bt_onboard_finish).visibility,
+                )
+                assertEquals(
+                    View.GONE,
+                    activity.findViewById<View>(R.id.tl_onboard_indicator).visibility,
+                )
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test
+    fun lottieFailure_clearsStaleDrawable() {
+        // Given a Lottie view still shows content from an earlier successful load
+        val scenario = ActivityScenario.launch(OnboardActivity::class.java)
+
+        try {
+            scenario.onActivity { activity ->
+                val view = LottieAnimationView(activity)
+                view.setImageDrawable(ColorDrawable(Color.RED))
+                assertNotNull(view.drawable)
+
+                // When the remote animation load fails
+                clearFailedLottie(view)
+
+                // Then stale content is removed instead of crashing the activity
+                assertNull(view.drawable)
+            }
+        } finally {
+            scenario.close()
+        }
     }
 
     private fun <A : Activity> assertCombinedInsets(scenario: ActivityScenario<A>) {

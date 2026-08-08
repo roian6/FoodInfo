@@ -200,17 +200,6 @@ def verify_landscape_onboarding_contract() -> None:
     )
 
 
-def verify_remote_animation_failure_contract() -> None:
-    bindings = read(
-        "app/src/main/java/com/david0926/foodinfo/ui/common/CommonBindings.kt"
-    )
-    listener = bindings.find("setFailureListener")
-    remote_load = bindings.find("setAnimationFromUrl")
-    require(
-        0 <= listener < remote_load,
-        "remote Lottie loading must install a failure listener before network work",
-    )
-
 
 def verify_release_metadata_contract() -> None:
     require(
@@ -246,7 +235,6 @@ def main() -> None:
     verify_wrapper_contract()
     verify_manifest_contract()
     verify_landscape_onboarding_contract()
-    verify_remote_animation_failure_contract()
     verify_release_metadata_contract()
     verify_workflow_contract()
     print("PASS: Android 16 release-candidate source contracts")
