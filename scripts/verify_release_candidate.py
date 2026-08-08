@@ -210,6 +210,8 @@ def verify_release_metadata_contract() -> None:
 
 def verify_workflow_contract() -> None:
     deploy = read(".github/workflows/fastlaneDeploy.yml")
+    app_build = read("app/build.gradle")
+    gitignore = read(".gitignore")
     java_setup = deploy.index("actions/setup-java@v4")
     ruby_setup = deploy.index("ruby/setup-ruby@v1")
     require(java_setup < ruby_setup, "Java must be configured before Ruby and Gradle deployment")
@@ -219,6 +221,35 @@ def verify_workflow_contract() -> None:
     require(
         'echo "BUILD_NUMBER=$(($GITHUB_RUN_NUMBER+10000))" >> $GITHUB_ENV' in deploy,
         "manual deployment must preserve BUILD_NUMBER override semantics",
+    )
+    require(not (ROOT / "key.jks").exists(), "private upload keystore must not be stored in the repository")
+    require_pattern(r"(?m)^\*\.jks$", gitignore, "all JKS keystores must be ignored")
+    require_pattern(r"(?m)^\*\.keystore$", gitignore, "all Android keystores must be ignored")
+    require_pattern(r"(?m)^/\.signing/$", gitignore, "runner signing material must be ignored")
+    for secret_name in (
+        "UPLOAD_KEYSTORE_BASE64",
+        "UPLOAD_STORE_PASSWORD",
+        "UPLOAD_KEY_ALIAS",
+        "UPLOAD_KEY_PASSWORD",
+    ):
+        require(
+            f"secrets.{secret_name}" in deploy,
+            f"manual deployment must use the {secret_name} GitHub secret",
+        )
+    require_pattern(
+        r'printf \'%s\' "\$UPLOAD_KEYSTORE_BASE64" \| base64 --decode > \.signing/upload-key\.jks',
+        deploy,
+        "manual deployment must restore the upload keystore only at runner time",
+    )
+    require(
+        "secrets.STORE_PASSWORD" not in deploy
+        and "secrets.KEY_ALIAS" not in deploy
+        and "secrets.KEY_PASSWORD" not in deploy,
+        "manual deployment must not use the legacy upload-key secret namespace",
+    )
+    require(
+        'rootProject.file(".signing/upload-key.jks")' in app_build and '../key.jks' not in app_build,
+        "release signing must use the ignored runner-time keystore path",
     )
     internal_release = (ROOT / ".github/workflows/androidRelease.yml").read_bytes()
     require(
