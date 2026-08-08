@@ -29,7 +29,12 @@ fun bindImageUrl(view: ImageView, url: String?) {
 @BindingAdapter("bindLottieUrl")
 fun bindLottieUrl(view: LottieAnimationView, url: String?) {
     if (url.isNullOrEmpty()) return
+    view.setFailureListener { clearFailedLottie(view) }
     view.setAnimationFromUrl(url)
+}
+
+internal fun clearFailedLottie(view: LottieAnimationView) {
+    view.setImageDrawable(null)
 }
 
 @BindingAdapter("bindTabLayoutMediator")
