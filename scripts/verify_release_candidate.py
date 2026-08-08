@@ -25,6 +25,7 @@ from typing import Final
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 ANDROID_NAMESPACE: Final = "{http://schemas.android.com/apk/res/android}"
+
 INTERNAL_RELEASE_SHA256: Final = (
     "dffb781d27b2a540eb95f5eb03d00f26c0d5374cc2214f88fa492218973b02ba"
 )
@@ -59,13 +60,55 @@ def require_pattern(pattern: str, contents: str, contract: str) -> None:
 def verify_build_contract() -> None:
     root_build = read("build.gradle")
     app_build = read("app/build.gradle")
+    gradle_properties = read("gradle.properties")
     require_pattern(
         r"com\.android\.tools\.build:gradle:8\.11\.\d+",
         root_build,
         "AGP must use a stable 8.11.x release",
     )
+    require_pattern(
+        r"org\.jetbrains\.kotlin:kotlin-gradle-plugin:2\.1\.20",
+        root_build,
+        "Kotlin must match AGP 8.11 data binding metadata",
+    )
+    require_pattern(
+        r"com\.google\.devtools\.ksp:symbol-processing-gradle-plugin:2\.1\.20-1\.0\.32",
+        root_build,
+        "KSP must match Kotlin 2.1.20",
+    )
+    require_pattern(
+        r"com\.google\.dagger:hilt-android-gradle-plugin:2\.55",
+        root_build,
+        "Hilt plugin must support Kotlin 2.1 metadata",
+    )
+    require_pattern(r"^\s*id 'com\.google\.devtools\.ksp'$", app_build, "KSP plugin must be enabled")
+    require_pattern(r'def hilt_version = "2\.55"', app_build, "Hilt runtime/compiler versions must align")
+    require_pattern(r'def moshi_version = "1\.15\.2"', app_build, "Moshi must use the latest stable 1.x")
+    require_pattern(
+        r'ksp "com\.squareup\.moshi:moshi-kotlin-codegen:\$moshi_version"',
+        app_build,
+        "Moshi codegen must use KSP",
+    )
+    require(
+        re.search(r'kapt "com\.squareup\.moshi:moshi-kotlin-codegen:', app_build) is None,
+        "Deprecated Moshi KAPT codegen must be removed",
+    )
     require_pattern(r"^\s*compileSdk 36$", app_build, "compileSdk must be 36")
     require_pattern(r"^\s*targetSdk 36$", app_build, "targetSdk must be 36")
+    require_pattern(r"^\s*buildConfig = true$", app_build, "BuildConfig generation must be module-scoped")
+    require(
+        "android.defaults.buildfeatures.buildconfig" not in gradle_properties,
+        "remove the deprecated global BuildConfig feature flag",
+    )
+    require(
+        "moshi-1.13.0.jar" not in gradle_properties,
+        "remove the obsolete Moshi 1.13 Jetifier ignorelist",
+    )
+    require_pattern(
+        r"^ksp\.incremental=false$",
+        gradle_properties,
+        "disable KSP incremental snapshots for the Kotlin 2.1/KSP 1 compatibility path",
+    )
     require_pattern(r"^\s*minSdk 23$", app_build, "minSdk must remain 23")
     require_pattern(
         r'^\s*applicationId "com\.david0926\.foodinfo"$',
@@ -78,9 +121,29 @@ def verify_build_contract() -> None:
         "versionCode must preserve BUILD_NUMBER with fallback 10020",
     )
     require_pattern(
-        r"androidTestImplementation 'androidx\.test:core:1\.4\.0'",
+        r"androidTestImplementation 'androidx\.test:core:1\.7\.0'",
         app_build,
-        "ActivityScenario must have a direct Android-test dependency",
+        "ActivityScenario must use the API 36-compatible AndroidX Test core",
+    )
+    require_pattern(
+        r"androidTestImplementation 'androidx\.test\.ext:junit:1\.3\.0'",
+        app_build,
+        "AndroidX Test JUnit must match the stable 1.7 generation",
+    )
+    require_pattern(
+        r"androidTestImplementation 'androidx\.test:runner:1\.7\.0'",
+        app_build,
+        "AndroidX Test runner must match the stable 1.7 generation",
+    )
+    require_pattern(
+        r"androidTestImplementation 'androidx\.test\.espresso:espresso-core:3\.7\.0'",
+        app_build,
+        "Espresso must match the stable 1.7 generation",
+    )
+    require_pattern(
+        r"disable 'NotificationPermission'",
+        app_build,
+        "suppress only Glide's unused NotificationTarget lint false positive",
     )
 
 
@@ -98,6 +161,15 @@ def verify_wrapper_contract() -> None:
 
 def verify_manifest_contract() -> None:
     manifest = ElementTree.parse(ROOT / "app/src/main/AndroidManifest.xml").getroot()
+    permissions = {
+        element.attrib.get(f"{ANDROID_NAMESPACE}name")
+        for element in manifest.findall("./uses-permission")
+    }
+    require(
+        "android.permission.POST_NOTIFICATIONS" not in permissions,
+        "do not request notification permission when the app has no notification behavior",
+    )
+
     activities = manifest.findall("./application/activity")
     require(len(activities) == 3, "the manifest must continue to declare three activities")
     require(
@@ -125,6 +197,18 @@ def verify_landscape_onboarding_contract() -> None:
     require(
         layout.find(".//ScrollView") is not None,
         "landscape onboarding text must have a scroll fallback",
+    )
+
+
+def verify_remote_animation_failure_contract() -> None:
+    bindings = read(
+        "app/src/main/java/com/david0926/foodinfo/ui/common/CommonBindings.kt"
+    )
+    listener = bindings.find("setFailureListener")
+    remote_load = bindings.find("setAnimationFromUrl")
+    require(
+        0 <= listener < remote_load,
+        "remote Lottie loading must install a failure listener before network work",
     )
 
 
@@ -162,6 +246,7 @@ def main() -> None:
     verify_wrapper_contract()
     verify_manifest_contract()
     verify_landscape_onboarding_contract()
+    verify_remote_animation_failure_contract()
     verify_release_metadata_contract()
     verify_workflow_contract()
     print("PASS: Android 16 release-candidate source contracts")
