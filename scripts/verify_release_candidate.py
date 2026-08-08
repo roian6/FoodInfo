@@ -198,9 +198,6 @@ def verify_landscape_onboarding_contract() -> None:
         layout.find(".//ScrollView") is not None,
         "landscape onboarding text must have a scroll fallback",
     )
-
-
-
 def verify_release_metadata_contract() -> None:
     require(
         read("version.properties").strip() == "versionName=1.2.3",
@@ -230,6 +227,27 @@ def verify_workflow_contract() -> None:
     )
 
 
+def verify_ci_contract() -> None:
+    workflow = read(".github/workflows/android.yml")
+    require_pattern(
+        r"(?m)^\s*pull_request:\s*$",
+        workflow,
+        "Android CI must gate pull requests",
+    )
+    require_pattern(
+        r"python3 scripts/verify_release_candidate\.py",
+        workflow,
+        "Android CI must run the release source contracts",
+    )
+    for task in (
+        ":app:testDebugUnitTest",
+        ":app:lintDebug",
+        ":app:bundleDebug",
+        ":app:assembleDebugAndroidTest",
+    ):
+        require(task in workflow, f"Android CI must execute {task}")
+
+
 def main() -> None:
     verify_build_contract()
     verify_wrapper_contract()
@@ -237,6 +255,7 @@ def main() -> None:
     verify_landscape_onboarding_contract()
     verify_release_metadata_contract()
     verify_workflow_contract()
+    verify_ci_contract()
     print("PASS: Android 16 release-candidate source contracts")
 
 
