@@ -25,7 +25,13 @@ platform :android do
     desc "Submit to internal track"
     lane :internal do
         gradle(task: 'bundle', build_type: 'Release', flags: '--no-daemon')
-        upload_to_play_store(track: 'internal')
+        upload_to_play_store(
+            track: 'internal',
+            skip_upload_metadata: true,
+            skip_upload_images: true,
+            skip_upload_screenshots: true,
+            skip_upload_changelogs: false
+        )
     end
 
 #     desc "Submit to alpha track"
@@ -43,7 +49,12 @@ platform :android do
     desc "Submit to production track"
     lane :production do
         gradle(task: 'bundle', build_type: 'Release', flags: '--no-daemon')
-        upload_to_play_store
+        upload_to_play_store(
+            skip_upload_metadata: true,
+            skip_upload_images: true,
+            skip_upload_screenshots: true,
+            skip_upload_changelogs: false
+        )
     end
 
 end
