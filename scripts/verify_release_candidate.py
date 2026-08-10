@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
@@ -26,9 +25,6 @@ from typing import Final
 ROOT: Final = Path(__file__).resolve().parent.parent
 ANDROID_NAMESPACE: Final = "{http://schemas.android.com/apk/res/android}"
 
-INTERNAL_RELEASE_SHA256: Final = (
-    "dffb781d27b2a540eb95f5eb03d00f26c0d5374cc2214f88fa492218973b02ba"
-)
 GRADLE_8_13_SHA256: Final = (
     "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78"
 )
@@ -251,10 +247,20 @@ def verify_workflow_contract() -> None:
         'rootProject.file(".signing/upload-key.jks")' in app_build and '../key.jks' not in app_build,
         "release signing must use the ignored runner-time keystore path",
     )
-    internal_release = (ROOT / ".github/workflows/androidRelease.yml").read_bytes()
     require(
-        hashlib.sha256(internal_release).hexdigest() == INTERNAL_RELEASE_SHA256,
-        "the stale release-branch workflow must remain untouched",
+        not (ROOT / ".github/workflows/androidRelease.yml").exists(),
+        "the obsolete release-branch workflow must be removed",
+    )
+    workflow_paths = tuple((ROOT / ".github/workflows").glob("*.yml")) + tuple(
+        (ROOT / ".github/workflows").glob("*.yaml")
+    )
+    workflow_contents = "\n".join(path.read_text(encoding="utf-8") for path in workflow_paths)
+    require(
+        all(
+            f"secrets.{legacy_name}" not in workflow_contents
+            for legacy_name in ("STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
+        ),
+        "workflows must not reference the legacy upload-key secret namespace",
     )
 
 
