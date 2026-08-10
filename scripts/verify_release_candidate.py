@@ -206,8 +206,19 @@ def verify_release_metadata_contract() -> None:
 
 def verify_workflow_contract() -> None:
     deploy = read(".github/workflows/fastlaneDeploy.yml")
+    fastfile = read("fastlane/Fastfile")
     app_build = read("app/build.gradle")
     gitignore = read(".gitignore")
+    for option in (
+        "skip_upload_metadata: true",
+        "skip_upload_images: true",
+        "skip_upload_screenshots: true",
+        "skip_upload_changelogs: false",
+    ):
+        require(
+            fastfile.count(option) == 2,
+            f"internal and production Play uploads must set {option}",
+        )
     java_setup = deploy.index("actions/setup-java@v4")
     ruby_setup = deploy.index("ruby/setup-ruby@v1")
     require(java_setup < ruby_setup, "Java must be configured before Ruby and Gradle deployment")
